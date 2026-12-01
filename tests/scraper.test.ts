@@ -4,8 +4,17 @@ import { decodeCursor, encodeCursor } from "../src/airbnb/search-api";
 import { loadAppConfig } from "../src/config/app-config";
 import { AIRBNB_CURRENCIES, normalizeCurrency } from "../src/config/currencies";
 import { AIRBNB_DOMAINS, resolveDomain } from "../src/config/domains";
+import {
+  FILTER_CATALOG,
+  resolveAccessibility,
+  resolveAmenity,
+  resolveHostLanguage,
+  resolvePropertyType,
+  resolveRoomType,
+} from "../src/config/filters";
 import { HttpProxyPool } from "../src/http/proxy-pool";
 import { formatProxyUrl, parseProxyUrl } from "../src/http/proxy-settings";
+import { normalizeListingDetails } from "../src/parsers/listing-details-normalizer";
 import { normalizeListing } from "../src/parsers/listing-normalizer";
 import { parseLocalizedNumber } from "../src/parsers/price";
 import { buildAirbnbSearchUrl, decodeLocationSlug, parseAirbnbSearchUrl, snakeToCamel } from "../src/parsers/search-url";
@@ -187,5 +196,91 @@ describe("proxy settings & HTTP pool", () => {
       fallback_configured: true,
     });
     expect(health.status).toBe("ok");
+  });
+});
+
+describe("filter catalog & full listing details normalizer", () => {
+  test("resolves amenity, accessibility, room type, property type, and language filters", () => {
+    expect(resolveAmenity("wifi")).toBe("4");
+    expect(resolveAmenity("ac")).toBe("5");
+    expect(resolveAmenity("pool")).toBe("7");
+    expect(resolveAmenity("33")).toBe("33");
+    expect(resolveAccessibility("step_free_access")).toBe("110");
+    expect(resolveRoomType("entire_home")).toBe("Entire home/apt");
+    expect(resolvePropertyType("house")).toEqual({ filterName: "l2PropertyTypeIds", value: "1" });
+    expect(resolvePropertyType("hotel")).toEqual({ filterName: "kgAndTags", value: "Tag:9613" });
+    expect(resolveHostLanguage("Hindi")).toBe("hi");
+    expect(resolveHostLanguage("en")).toBe("en");
+    expect(FILTER_CATALOG.roomTypes.length).toBe(4);
+  });
+
+  test("normalizes StaysPdpSections data into amenities, host/co-hosts, and thingsToKnow", () => {
+    const domain = resolveDomain("airbnb.co.in")!;
+    const details = normalizeListingDetails(
+      {
+        node: {
+          propertyType: "Entire villa",
+          spaceType: "Entire home",
+          personCapacity: 6,
+          isLuxe: false,
+          isNewListing: false,
+          cohosts: [{ id: btoa("DemandUser:99"), name: "Priya", profilePictureUrl: "https://example.com/p.jpg", isVerified: true }],
+          listingRatingStats: {
+            overallRatingStats: { ratingAverage: 4.92, ratingCount: "120" },
+            categoryRatingStats: [{ categoryTypeA: "CLEANLINESS", value: { ratingAverage: 4.95 } }],
+          },
+          pdpPresentation: {
+            title: "Beach Villa in Goa",
+            localizedLocation: "Anjuna, Goa, India",
+            descriptions: { longDescriptionHtml: { localizedStringWithTranslationPreference: "Spacious villa<br />near beach." } },
+            amenities: {
+              seeAllAmenitiesGroups: [
+                {
+                  title: "Essentials",
+                  amenities: [
+                    { title: "Wifi", available: true, subtitle: { text: "100 Mbps" } },
+                    { title: "Heating", available: false, subtitle: null },
+                  ],
+                },
+              ],
+            },
+            hostInfo: {
+              passportData: {
+                name: "Rohan",
+                userId: btoa("DemandUser:42"),
+                titleText: "Superhost",
+                isSuperhost: true,
+                isVerified: true,
+                ratingAverage: 4.92,
+                ratingCount: 120,
+                timeAsHost: { years: 5, months: 3 },
+              },
+              responseRateText: "Response rate: 100%",
+              responseTimeText: "Responds within an hour",
+            },
+            rules: {
+              description: "Treat home with care",
+              groupItems: [{ title: "Standard house rules", items: [{ title: "No smoking", description: null }] }],
+            },
+            safetyAndProperty: {
+              description: "Safety info",
+              groupItems: [{ title: "Safety devices", items: [{ title: "Smoke alarm installed", description: null }] }],
+            },
+          },
+        },
+      },
+      { listingId: "123456", domain },
+    );
+
+    expect(details).not.toBeNull();
+    expect(details!.amenities.available).toEqual(["Wifi"]);
+    expect(details!.amenities.unavailable).toEqual(["Heating"]);
+    expect(details!.host?.name).toBe("Rohan");
+    expect(details!.host?.id).toBe("42");
+    expect(details!.coHosts).toEqual([{ id: "99", name: "Priya", profilePictureUrl: "https://example.com/p.jpg", isVerified: true }]);
+    expect(details!.thingsToKnow.houseRules.groups[0]?.items[0]?.title).toBe("No smoking");
+    expect(details!.thingsToKnow.safetyAndProperty.groups[0]?.items[0]?.title).toBe("Smoke alarm installed");
+    expect(details!.ratings.cleanliness).toBe(4.95);
+    expect(details!.description).toBe("Spacious villa\nnear beach.");
   });
 });

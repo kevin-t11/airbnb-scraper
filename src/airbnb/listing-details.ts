@@ -1,7 +1,7 @@
 /**
  * Airbnb listing detail queries (`StaysPdpSections` and `StaysPDPSeoStructuredDataQuery`).
- * Keeps responses compact (~15-22 KB for PDP sections, ~1 KB for SEO structured data) by
- * disabling `include*` flags and requesting only needed `sectionIds`.
+ * Uses Airbnb's live variable schema with all 9 `include*` flags disabled and targeted `sectionIds`
+ * so responses stay compact while returning full amenities, host/co-host details, and things to know.
  */
 import type { AirbnbDomain } from "../config/domains";
 import { PersistedQueryExpiredError, UpstreamError } from "../errors";
@@ -11,11 +11,13 @@ import type { AirbnbBootstrap } from "./bootstrap";
 const DEFAULT_SECTION_IDS = [
   "TITLE_DEFAULT",
   "DESCRIPTION_DEFAULT",
+  "HIGHLIGHTS_DEFAULT",
   "AMENITIES_DEFAULT",
+  "SLEEPING_ARRANGEMENT_WITH_IMAGES",
+  "MEET_YOUR_HOST",
+  "POLICIES_DEFAULT",
   "LOCATION_DEFAULT",
   "REVIEWS_DEFAULT",
-  "POLICIES_DEFAULT",
-  "MEET_YOUR_HOST",
 ];
 
 export interface ListingDetailsOptions {
@@ -72,27 +74,56 @@ async function executeListingSections(
   const hash = state.hashes.StaysPdpSections;
   if (!hash) throw new UpstreamError("StaysPdpSections hash unavailable");
 
+  const impressionId = `p3_${Math.floor(Date.now() / 1000)}_${crypto.randomUUID().slice(0, 8)}`;
+
   const variables = {
-    id: encodeStayListingId(options.listingId),
+    amenityIds: null,
+    categoryTag: null,
+    causeId: null,
+    dateRange: null,
     demandStayListingId: encodeDemandStayListingId(options.listingId),
+    federatedSearchId: null,
+    federatedSearchSessionId: null,
+    guestCounts: null,
+    id: encodeStayListingId(options.listingId),
+    includeGpBookItFragment: false,
+    includeGpPropertyAvailableRoomsFragment: false,
+    includePdpLayoutPipelineInputs: false,
+    includePdpMigrationBookItCalendarSheetFragment: false,
+    includePdpMigrationBookItFloatingFooterFragment: false,
+    includePdpMigrationBookItNavFragment: false,
+    includePdpMigrationBookItSidebarFragment: false,
+    includePdpMigrationPropertyAvailableRoomsFragment: false,
+    includePdpOffers: false,
+    numberOfChildren: null,
+    numberOfInfants: null,
+    numberOfPets: null,
+    p3ImpressionId: impressionId,
     pdpSectionsRequest: {
       adults: String(options.adults ?? 1),
+      amenityFilters: null,
       bypassTargetings: false,
       categoryTag: null,
       causeId: null,
       checkIn: options.checkIn ?? null,
       checkOut: options.checkOut ?? null,
       children: null,
+      directBookingParams: null,
       disasterId: null,
       discountedGuestFeeVersion: null,
-      displayExtensions: null,
       federatedSearchId: null,
       forceBoostPriorityMessageType: null,
+      guestAges: null,
+      hostPreview: false,
       infants: null,
       interactionType: null,
       layouts: ["SIDEBAR", "SINGLE_COLUMN"],
-      pets: 0,
+      logPricingViewEvent: false,
+      p3ImpressionId: impressionId,
+      partner: null,
+      partnerProgram: null,
       pdpTypeOverride: null,
+      pets: 0,
       photoId: null,
       preview: false,
       previousStateCheckIn: null,
@@ -102,18 +133,18 @@ async function executeListingSections(
       promotionUuid: null,
       relaxedAmenityIds: null,
       searchId: null,
+      sectionIds: options.sectionIds ?? DEFAULT_SECTION_IDS,
+      selectedBookableOptionId: null,
       selectedCancellationPolicyId: null,
       selectedRatePlanId: null,
       splitStays: null,
       staysBookingMigrationEnabled: false,
+      targetPromotion: null,
       translateUgc: null,
       useNewSectionWrapperApi: false,
-      sectionIds: options.sectionIds ?? DEFAULT_SECTION_IDS,
     },
-    includePricePreview: false,
-    includeAvailability: false,
-    includeReviews: false,
-    includeHostProfile: false,
+    photoId: null,
+    targetPromotion: null,
   };
 
   const extensions = {
@@ -141,8 +172,17 @@ async function executeListingSections(
     errors?: Array<{ message?: string; extensions?: { code?: string } }>;
     data?: unknown;
   };
-  if (json.errors?.some((e) => (e.message ?? "").toLowerCase().includes("persisted_query_not_found") || e.extensions?.code === "PERSISTED_QUERY_NOT_FOUND")) {
+  if (
+    json.errors?.some(
+      (e) =>
+        (e.message ?? "").toLowerCase().includes("persisted_query_not_found") ||
+        e.extensions?.code === "PERSISTED_QUERY_NOT_FOUND",
+    )
+  ) {
     throw new PersistedQueryExpiredError("StaysPdpSections persisted query hash expired");
+  }
+  if (json.errors?.length && !json.data) {
+    throw new UpstreamError(`StaysPdpSections GraphQL error: ${json.errors[0]?.message ?? "unknown"}`);
   }
   return json.data ?? null;
 }
@@ -193,7 +233,13 @@ async function executeListingSeo(
     errors?: Array<{ message?: string; extensions?: { code?: string } }>;
     data?: unknown;
   };
-  if (json.errors?.some((e) => (e.message ?? "").toLowerCase().includes("persisted_query_not_found") || e.extensions?.code === "PERSISTED_QUERY_NOT_FOUND")) {
+  if (
+    json.errors?.some(
+      (e) =>
+        (e.message ?? "").toLowerCase().includes("persisted_query_not_found") ||
+        e.extensions?.code === "PERSISTED_QUERY_NOT_FOUND",
+    )
+  ) {
     throw new PersistedQueryExpiredError("StaysPDPSeoStructuredDataQuery persisted query hash expired");
   }
   return json.data ?? null;

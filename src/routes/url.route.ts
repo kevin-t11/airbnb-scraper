@@ -43,6 +43,7 @@ export interface ListOptions {
   domain: AirbnbDomain;
   currency: string;
   locale: string;
+  includeDetails: boolean;
 }
 
 export function parseListOptions(
@@ -104,10 +105,12 @@ export function parseListOptions(
       ? domain.locale
       : defaults.locale;
 
-  return { maxItems, offset, sort: sort as SortOrder, domain, currency, locale };
+  const includeDetails = input.includeDetails === true || input.includeDetails === "true";
+
+  return { maxItems, offset, sort: sort as SortOrder, domain, currency, locale, includeDetails };
 }
 
-export function describeListOptions(input: RawSearchInput): Pick<SearchRequestSummary, "maxItems" | "offset" | "sorting" | "domain" | "currency" | "locale"> {
+export function describeListOptions(input: RawSearchInput): Pick<SearchRequestSummary, "maxItems" | "offset" | "sorting" | "domain" | "currency" | "locale" | "includeDetails"> {
   const max = isBlank(input.max) ? DEFAULT_MAX_ITEMS : Number(input.max);
   const offset = isBlank(input.offset) ? 0 : Number(input.offset);
   return {
@@ -117,6 +120,7 @@ export function describeListOptions(input: RawSearchInput): Pick<SearchRequestSu
     domain: isBlank(input.domain) ? null : textOrNull(input.domain),
     currency: isBlank(input.currency) ? null : textOrNull(input.currency),
     locale: isBlank(input.locale) ? null : textOrNull(input.locale),
+    includeDetails: input.includeDetails === true || input.includeDetails === "true",
   };
 }
 
@@ -127,6 +131,7 @@ export const summarizeListOptions = (options: ListOptions) => ({
   domain: options.domain.host,
   currency: options.currency,
   locale: options.locale,
+  includeDetails: options.includeDetails,
 });
 
 // ── response envelope ──
@@ -339,6 +344,7 @@ export function createUrlRoute(context: RouteContext) {
           maxItems: options.maxItems,
           offset: options.offset,
           sort: options.sort,
+          includeDetails: options.includeDetails,
           searchUrl: parsedUrl.searchUrl,
         },
         summary: {
