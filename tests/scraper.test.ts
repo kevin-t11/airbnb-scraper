@@ -185,7 +185,7 @@ describe("proxy settings & HTTP pool", () => {
       "http://user-2:pass@p.webshare.io:80",
       "http://fb:pass@residential.example:1000",
     ]);
-    expect(seenAcceptEncoding.every((v) => v === "gzip")).toBe(true);
+    expect(seenAcceptEncoding.every((v) => v === "gzip, br")).toBe(true);
 
     const health = pool.health();
     expect(health.blocked_401).toBe(2);

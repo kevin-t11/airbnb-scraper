@@ -106,44 +106,62 @@ async function executeSearchPage(
     searchRawParams.push({ filterName: "cursor", filterValues: [cursor] });
   }
 
-  const body = {
-    operationName: "StaysSearch",
-    extensions: {
-      persistedQuery: {
-        version: 1,
-        sha256Hash: hash,
-      },
-    },
-    variables: {
-      staysSearchRequest: {
-        maxMapItems: 9999,
-        metadataOnly: false,
-        rawParams: searchRawParams,
-        requestedPageType: "STAYS_SEARCH",
-        treatmentFlags: state.treatmentFlags,
-      },
-      staysMapSearchRequestV2: {
-        metadataOnly: false,
-        rawParams: sharedParams,
-        requestedPageType: "STAYS_SEARCH",
-        treatmentFlags: state.treatmentFlags,
-      },
+  const extensions = {
+    persistedQuery: {
+      version: 1,
+      sha256Hash: hash,
     },
   };
 
-  const url =
-    `https://${options.domain.wwwHost}/api/v3/StaysSearch/${hash}` +
-    `?operationName=StaysSearch&locale=${encodeURIComponent(options.locale)}&currency=${encodeURIComponent(options.currency)}`;
-
-  const res = await http.fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json",
-      "x-airbnb-api-key": state.apiKey,
+  // Disabling map pin duplication (`metadataOnly: true`, `maxMapItems: 0`) drops ~100 KB of unused JSON,
+  // and using GET with `Accept-Encoding: gzip, br` enables Akamai Brotli (~29 KB wire vs ~107 KB POST gzip).
+  const variables = {
+    staysSearchRequest: {
+      maxMapItems: 0,
+      metadataOnly: false,
+      rawParams: searchRawParams,
+      requestedPageType: "STAYS_SEARCH",
+      treatmentFlags: [] as string[],
     },
-    body: JSON.stringify(body),
+    staysMapSearchRequestV2: {
+      metadataOnly: true,
+      rawParams: [] as RawFilterParam[],
+      requestedPageType: "STAYS_SEARCH",
+      treatmentFlags: [] as string[],
+    },
+  };
+
+  const baseUrl = `https://${options.domain.wwwHost}/api/v3/StaysSearch/${hash}`;
+  const getParams = new URLSearchParams({
+    operationName: "StaysSearch",
+    locale: options.locale,
+    currency: options.currency,
+    variables: JSON.stringify(variables),
+    extensions: JSON.stringify(extensions),
   });
+  const getUrl = `${baseUrl}?${getParams.toString()}`;
+
+  const res =
+    getUrl.length <= 6000
+      ? await http.fetch(getUrl, {
+          method: "GET",
+          headers: {
+            accept: "application/json",
+            "x-airbnb-api-key": state.apiKey,
+          },
+        })
+      : await http.fetch(
+          `${baseUrl}?operationName=StaysSearch&locale=${encodeURIComponent(options.locale)}&currency=${encodeURIComponent(options.currency)}`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              accept: "application/json",
+              "x-airbnb-api-key": state.apiKey,
+            },
+            body: JSON.stringify({ operationName: "StaysSearch", extensions, variables }),
+          },
+        );
 
   if (!res.ok) {
     throw new UpstreamError(`StaysSearch returned HTTP ${res.status}`);

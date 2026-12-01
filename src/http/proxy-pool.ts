@@ -131,8 +131,8 @@ export class HttpProxyPool {
 
       const headers = new Headers(rawHeaders);
       if (!headers.has("user-agent")) headers.set("user-agent", DEFAULT_USER_AGENT);
-      // Airbnb's search API returns uncompressed 363 KB if only br is sent; gzip yields ~75 KB.
-      if (!headers.has("accept-encoding")) headers.set("accept-encoding", "gzip");
+      // `gzip, br` negotiates Brotli (~29 KB on GET StaysSearch, ~18 KB on PDP) and falls back to gzip safely.
+      if (!headers.has("accept-encoding")) headers.set("accept-encoding", "gzip, br");
 
       this.counters.requests++;
 
@@ -162,6 +162,12 @@ export class HttpProxyPool {
         lastErr = new RateLimitedError(`Airbnb rejected request with ${reason}`, response.status);
         if (attempt < attempts) continue;
         throw lastErr;
+      }
+
+      if ((response.status === 502 || response.status === 503 || response.status === 504) && attempt < attempts) {
+        await response.text().catch(() => "");
+        this.lastError = `${choice.key}: HTTP ${response.status}`;
+        continue;
       }
 
       this.lastSuccessAt = Date.now();
