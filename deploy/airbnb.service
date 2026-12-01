@@ -1,0 +1,18 @@
+[Unit]
+Description=Airbnb scraper
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+User=__USER__
+WorkingDirectory=__APP_DIR__
+SyslogIdentifier=airbnb-scraper
+ExecStart=__BUN__ src/main.ts
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
